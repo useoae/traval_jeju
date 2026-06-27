@@ -1,0 +1,1093 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>제주 여행 계획 시뮬레이터</title>
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Leaflet.js CSS (지도 라이브러리) -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin=""/>
+    <!-- Lucide Icons (아이콘 라이브러리) -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <style>
+        /* 지도 영역 둥글게 만들기 및 그림자 효과 */
+        #map {
+            border-radius: 1rem;
+            box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05);
+            z-index: 10;
+        }
+        /* 스크롤바 커스텀 */
+        ::-webkit-scrollbar {
+            width: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #f1f1f1;
+            border-radius: 10px;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 10px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #94a3b8;
+        }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-800 font-sans min-h-screen flex flex-col">
+
+    <!-- 헤더 영역 -->
+    <header class="bg-gradient-to-r from-teal-500 to-emerald-600 text-white shadow-md py-4 px-6">
+        <div class="max-w-7xl mx-auto flex flex-col md:flex-row items-center justify-between gap-4">
+            <div class="flex items-center gap-3">
+                <div class="bg-white text-teal-600 p-2 rounded-full shadow-inner">
+                    <i data-lucide="map-pin" class="w-8 h-8"></i>
+                </div>
+                <div>
+                    <h1 class="text-2xl font-bold tracking-tight">제주 여행 계획 시뮬레이터</h1>
+                    <p class="text-teal-100 text-xs">나만의 코스를 짜고, 구글 검색 기반 AI로 실시간 명소를 추가해보세요!</p>
+                </div>
+            </div>
+            <!-- 가이드 버튼 및 교통/링크 바로가기 -->
+            <div class="flex flex-wrap gap-2 text-sm">
+                <button onclick="openTutorial()" class="bg-white/20 hover:bg-white/30 text-white font-medium py-2 px-4 rounded-lg transition flex items-center gap-1.5">
+                    <i data-lucide="help-circle" class="w-4 h-4"></i> 사용법 보기
+                </button>
+                <a href="#useful-links" class="bg-emerald-700 hover:bg-emerald-800 text-white font-medium py-2 px-4 rounded-lg transition flex items-center gap-1.5">
+                    <i data-lucide="plane" class="w-4 h-4"></i> 항공/교통 정보
+                </a>
+            </div>
+        </div>
+    </header>
+
+    <!-- 메인 컨텐츠 영역 -->
+    <main class="flex-grow max-w-7xl w-full mx-auto p-4 md:p-6 grid grid-cols-1 lg:grid-cols-12 gap-6">
+        
+        <!-- 1. 명소 및 맛집 선택 패널 (5/12 영역으로 확장하여 검색 공간 확보) -->
+        <section class="lg:col-span-5 bg-white rounded-2xl shadow-sm border border-slate-100 p-5 flex flex-col h-[700px]">
+            <!-- 탭 헤더 -->
+            <div class="flex border-b border-slate-200 mb-4">
+                <button onclick="switchTab('curated')" id="tab-curated" class="flex-1 pb-3 text-sm font-bold text-teal-600 border-b-2 border-teal-500 transition focus:outline-none">
+                    📌 기본 명소 둘러보기
+                </button>
+                <button onclick="switchTab('ai-search')" id="tab-ai-search" class="flex-1 pb-3 text-sm font-bold text-slate-400 border-b-2 border-transparent hover:text-slate-600 transition focus:outline-none flex items-center justify-center gap-1">
+                    ✨ AI 실시간 웹 검색 <span class="bg-amber-100 text-amber-700 text-[10px] px-1.5 py-0.2 rounded-full font-semibold">Beta</span>
+                </button>
+            </div>
+
+            <!-- TAB 1: 추천 명소 리스트뷰 -->
+            <div id="panel-curated" class="flex flex-col flex-grow overflow-hidden">
+                <div class="flex items-center justify-between pb-3 mb-2">
+                    <h3 class="text-sm font-bold text-slate-700 flex items-center gap-1.5">
+                        <i data-lucide="search" class="w-4 h-4 text-teal-500"></i> 장소 필터링
+                    </h3>
+                    <span class="text-xs bg-teal-50 text-teal-700 font-semibold px-2 py-1 rounded-full" id="spots-count">12개 보관 중</span>
+                </div>
+
+                <!-- 필터 버블 (카테고리 & 권역) -->
+                <div class="space-y-2 mb-4 shrink-0">
+                    <div class="flex flex-wrap gap-1">
+                        <button onclick="filterCategory('all')" id="btn-cat-all" class="filter-btn active bg-teal-500 text-white text-xs font-semibold px-3 py-1.5 rounded-full transition">전체</button>
+                        <button onclick="filterCategory('sight')" id="btn-cat-sight" class="filter-btn bg-slate-100 text-slate-600 hover:bg-slate-200 text-xs font-semibold px-3 py-1.5 rounded-full transition">🏞️ 명소</button>
+                        <button onclick="filterCategory('food')" id="btn-cat-food" class="filter-btn bg-slate-100 text-slate-600 hover:bg-slate-200 text-xs font-semibold px-3 py-1.5 rounded-full transition">🍔 맛집</button>
+                        <button onclick="filterCategory('cafe')" id="btn-cat-cafe" class="filter-btn bg-slate-100 text-slate-600 hover:bg-slate-200 text-xs font-semibold px-3 py-1.5 rounded-full transition">☕ 카페</button>
+                    </div>
+                    <div class="flex flex-wrap gap-1">
+                        <button onclick="filterRegion('all')" id="btn-reg-all" class="region-btn active bg-emerald-500 text-white text-xs font-semibold px-2.5 py-1 rounded-md transition">전체지역</button>
+                        <button onclick="filterRegion('north')" id="btn-reg-north" class="region-btn bg-slate-100 text-slate-600 hover:bg-slate-200 text-xs font-semibold px-2.5 py-1 rounded-md transition">제주시(북부)</button>
+                        <button onclick="filterRegion('south')" id="btn-reg-south" class="region-btn bg-slate-100 text-slate-600 hover:bg-slate-200 text-xs font-semibold px-2.5 py-1 rounded-md transition">서귀포(남부)</button>
+                        <button onclick="filterRegion('east')" id="btn-reg-east" class="region-btn bg-slate-100 text-slate-600 hover:bg-slate-200 text-xs font-semibold px-2.5 py-1 rounded-md transition">구좌/성산(동부)</button>
+                        <button onclick="filterRegion('west')" id="btn-reg-west" class="region-btn bg-slate-100 text-slate-600 hover:bg-slate-200 text-xs font-semibold px-2.5 py-1 rounded-md transition">한림/애월(서부)</button>
+                    </div>
+                </div>
+
+                <!-- 장소 리스트 스크롤 영역 -->
+                <div class="flex-grow overflow-y-auto pr-1 space-y-3" id="places-container">
+                    <!-- JS에서 동적으로 카드 생성됨 -->
+                </div>
+            </div>
+
+            <!-- TAB 2: AI 웹 검색 장소 추가 뷰 -->
+            <div id="panel-ai-search" class="flex flex-col flex-grow overflow-hidden hidden">
+                <div class="bg-amber-50 border border-amber-100 rounded-xl p-3 mb-4 text-xs text-amber-800 leading-relaxed shrink-0">
+                    <p class="font-bold mb-1 flex items-center gap-1">💡 구글 실시간 검색 기반 AI 탐색</p>
+                    <p>기본 추천 리스트에 없는 숨은 맛집, 카페, 관광 명소를 검색해보세요. AI가 구글 검색을 활용해 정확한 제주도 위도/경도 정보를 확보하여 지도에 즉시 올려드립니다!</p>
+                </div>
+
+                <!-- 검색창 영역 -->
+                <div class="flex gap-2 mb-4 shrink-0">
+                    <div class="relative flex-grow">
+                        <input type="text" id="ai-search-input" placeholder="예: 구좌읍 런던 베이글, 서귀포 흑돼지 맛집" 
+                               class="w-full pl-9 pr-4 py-2 border border-slate-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-teal-500"
+                               onkeypress="if(event.key === 'Enter') performAISearch()">
+                        <i data-lucide="sparkles" class="w-4 h-4 text-teal-500 absolute left-3 top-3"></i>
+                    </div>
+                    <button onclick="performAISearch()" class="bg-teal-500 hover:bg-teal-600 text-white font-semibold px-4 py-2 rounded-xl text-sm transition shrink-0 flex items-center gap-1 shadow-sm">
+                        검색
+                    </button>
+                </div>
+
+                <!-- 로딩 및 결과 인디케이터 -->
+                <div id="ai-status" class="py-12 text-center text-slate-400 flex-grow overflow-y-auto flex flex-col items-center justify-center hidden">
+                    <div class="animate-spin rounded-full h-8 w-8 border-b-2 border-teal-500 mb-3"></div>
+                    <p class="text-sm font-semibold text-slate-600" id="ai-status-text">구글 실시간 검색 결과를 바탕으로 데이터를 수집하는 중...</p>
+                    <p class="text-xs text-slate-400 mt-1">이 작업은 최대 10~15초 정도 소요될 수 있습니다.</p>
+                </div>
+
+                <!-- 검색 결과 리스트 스크롤 영역 -->
+                <div id="ai-results-container" class="flex-grow overflow-y-auto pr-1 space-y-3">
+                    <div class="h-full flex flex-col items-center justify-center text-slate-400 text-center py-12">
+                        <i data-lucide="search" class="w-10 h-10 mb-2 opacity-30 text-teal-500"></i>
+                        <p class="text-sm font-medium">실시간으로 탐색할 키워드를 입력하고 검색해 보세요.</p>
+                        <p class="text-xs text-slate-300 mt-1">예: "성산일출봉 근처 갈치조림", "오션뷰 이쁜 애월 카페"</p>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- 2. 지도 및 경로 정보 패널 (7/12 영역) -->
+        <section class="lg:col-span-7 flex flex-col gap-6">
+            
+            <!-- 상단: 지도 영역 -->
+            <div class="bg-white rounded-2xl shadow-sm border border-slate-100 p-4 flex flex-col">
+                <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+                    <span class="text-sm font-bold text-slate-700 flex items-center gap-1.5">
+                        <i data-lucide="compass" class="text-teal-500"></i> 실시간 경로 미리보기
+                    </span>
+                    <span class="text-xs text-slate-400">마우스 드래그 및 확대가 가능한 대화형 지도입니다.</span>
+                </div>
+                <!-- Leaflet Map이 렌더링될 타겟 엘리먼트 -->
+                <div id="map" class="h-[360px] w-full bg-slate-100 relative"></div>
+            </div>
+
+            <!-- 하단: 내 루트 설계기 및 최적화 도구 -->
+            <div class="bg-white rounded-2xl shadow-sm border border-slate-100 p-5 flex flex-col md:flex-row gap-6">
+                <!-- 일정 리스트 -->
+                <div class="flex-grow flex flex-col min-w-0">
+                    <div class="flex items-center justify-between mb-3">
+                        <h3 class="font-bold text-slate-700 flex items-center gap-1.5">
+                            <i data-lucide="list-ordered" class="text-teal-500"></i> 내 여행 일정 코스
+                        </h3>
+                        <button onclick="clearItinerary()" class="text-xs text-rose-500 hover:text-rose-700 font-semibold flex items-center gap-1">
+                            <i data-lucide="trash-2" class="w-3 h-3"></i> 전체 비우기
+                        </button>
+                    </div>
+
+                    <!-- 루트 드롭박스/타임라인 목록 -->
+                    <div class="flex-grow border-2 border-dashed border-slate-200 rounded-xl p-4 bg-slate-50 min-h-[140px] max-h-[180px] overflow-y-auto" id="itinerary-list">
+                        <!-- 장소가 없을 때 기본 안내 메시지 -->
+                        <div class="h-full flex flex-col items-center justify-center text-slate-400 text-sm py-4 text-center" id="empty-itinerary-msg">
+                            <i data-lucide="plus-circle" class="w-8 h-8 mb-2 text-slate-300"></i>
+                            <p>왼쪽 장소 리스트에서 <span class="text-teal-500 font-semibold">"코스에 추가"</span>를 클릭하여 일정을 계획하세요!</p>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 동작 제어 패널 -->
+                <div class="md:w-64 flex flex-col justify-between gap-3 bg-teal-50/40 p-4 rounded-xl border border-teal-100/60 shrink-0">
+                    <div>
+                        <h4 class="text-sm font-bold text-teal-800 mb-1 flex items-center gap-1">
+                            <i data-lucide="sparkles" class="w-4 h-4"></i> 여행 경로 스마트 제어
+                        </h4>
+                        <p class="text-xs text-teal-600 leading-relaxed mb-3">출발지(공항) 기준으로 동선이 꼬이지 않게 순서를 자동으로 재조정합니다.</p>
+                    </div>
+
+                    <div class="space-y-2">
+                        <!-- 최적 경로 추천 버튼 -->
+                        <button onclick="optimizeRoute()" class="w-full bg-teal-600 hover:bg-teal-700 text-white font-bold py-2.5 px-4 rounded-lg shadow-sm transition flex items-center justify-center gap-2 text-sm">
+                            <i data-lucide="zap" class="w-4 h-4"></i> 최적 경로 정렬하기
+                        </button>
+                        <!-- 구글 지도로 내보내기 버튼 -->
+                        <button onclick="exportToGoogleMaps()" class="w-full bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 font-bold py-2.5 px-4 rounded-lg shadow-sm transition flex items-center justify-center gap-2 text-sm">
+                            <span class="text-emerald-500">🗺️</span> 구글 지도 경로 열기
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <!-- 3. 대학생/학생들을 위한 유용한 추천 링크 & 교통 팁 섹션 -->
+    <section id="useful-links" class="bg-white border-t border-slate-200 mt-12 py-10 px-6">
+        <div class="max-w-7xl mx-auto">
+            <h2 class="text-xl font-bold text-slate-800 mb-6 flex items-center gap-2">
+                <i data-lucide="external-link" class="text-teal-500"></i> 제주 여행 필수 사이트 & 교통정보 추천
+            </h2>
+            
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+                <!-- 항공권 및 숙소 정보 -->
+                <div class="bg-slate-50 p-5 rounded-xl border border-slate-100 hover:shadow-md transition">
+                    <div class="flex items-center gap-2 mb-3">
+                        <span class="p-1.5 bg-sky-100 text-sky-600 rounded-lg">
+                            <i data-lucide="plane-takeoff" class="w-5 h-5"></i>
+                        </span>
+                        <h3 class="font-bold text-slate-700">항공 및 숙박 비교</h3>
+                    </div>
+                    <ul class="space-y-2.5 text-sm text-slate-600">
+                        <li>
+                            <a href="https://www.skyscanner.co.kr/" target="_blank" class="text-teal-600 hover:underline font-semibold flex items-center gap-1">
+                                스카이스캐너(Skyscanner) <i data-lucide="arrow-up-right" class="w-3.5 h-3.5"></i>
+                            </a>
+                            <p class="text-xs text-slate-400 mt-0.5">실시간으로 가장 저렴한 제주도 항공권을 검색하고 비교합니다.</p>
+                        </li>
+                        <li>
+                            <a href="https://www.agoda.com/" target="_blank" class="text-teal-600 hover:underline font-semibold flex items-center gap-1">
+                                아고다(Agoda) 예약 <i data-lucide="arrow-up-right" class="w-3.5 h-3.5"></i>
+                            </a>
+                            <p class="text-xs text-slate-400 mt-0.5">가성비 좋은 게스트하우스부터 펜션까지 할인가로 예약해보세요.</p>
+                        </li>
+                    </ul>
+                </div>
+
+                <!-- 대중교통 및 렌터카 -->
+                <div class="bg-slate-50 p-5 rounded-xl border border-slate-100 hover:shadow-md transition">
+                    <div class="flex items-center gap-2 mb-3">
+                        <span class="p-1.5 bg-amber-100 text-amber-600 rounded-lg">
+                            <i data-lucide="bus" class="w-5 h-5"></i>
+                        </span>
+                        <h3 class="font-bold text-slate-700">교통수단 이용 팁</h3>
+                    </div>
+                    <ul class="space-y-2.5 text-sm text-slate-600">
+                        <li>
+                            <a href="http://bus.jeju.go.kr/" target="_blank" class="text-teal-600 hover:underline font-semibold flex items-center gap-1">
+                                제주 버스정보시스템 <i data-lucide="arrow-up-right" class="w-3.5 h-3.5"></i>
+                            </a>
+                            <p class="text-xs text-slate-400 mt-0.5">운전면허가 없는 학생들도 편리하게 이용 가능한 급행/간선 버스 정보입니다.</p>
+                        </li>
+                        <li>
+                            <a href="https://www.jejurentcar.co.kr/" target="_blank" class="text-teal-600 hover:underline font-semibold flex items-center gap-1">
+                                제주도 렌트카 비교 <i data-lucide="arrow-up-right" class="w-3.5 h-3.5"></i>
+                            </a>
+                            <p class="text-xs text-slate-400 mt-0.5">만 21세 이상 및 운전경력 조건(1년 이상)을 미리 확인하세요.</p>
+                        </li>
+                    </ul>
+                </div>
+
+                <!-- 공식 관광 가이드 -->
+                <div class="bg-slate-50 p-5 rounded-xl border border-slate-100 hover:shadow-md transition">
+                    <div class="flex items-center gap-2 mb-3">
+                        <span class="p-1.5 bg-emerald-100 text-emerald-600 rounded-lg">
+                            <i data-lucide="bookmark" class="w-5 h-5"></i>
+                        </span>
+                        <h3 class="font-bold text-slate-700">추천 여행 정보망</h3>
+                    </div>
+                    <ul class="space-y-2.5 text-sm text-slate-600">
+                        <li>
+                            <a href="https://www.visitjeju.net/" target="_blank" class="text-teal-600 hover:underline font-semibold flex items-center gap-1">
+                                비짓제주 (Visit Jeju) <i data-lucide="arrow-up-right" class="w-3.5 h-3.5"></i>
+                            </a>
+                            <p class="text-xs text-slate-400 mt-0.5">제주관광공사에서 공식 운영하는 최고의 종합 가이드 플랫폼입니다.</p>
+                        </li>
+                        <li>
+                            <a href="https://www.jeju.go.kr/" target="_blank" class="text-teal-600 hover:underline font-semibold flex items-center gap-1">
+                                제주특별자치도 도청 <i data-lucide="arrow-up-right" class="w-3.5 h-3.5"></i>
+                            </a>
+                            <p class="text-xs text-slate-400 mt-0.5">지역 행사, 축제 정보, 날씨 현황 및 실시간 교통 통제를 볼 수 있습니다.</p>
+                        </li>
+                    </ul>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- 푸터 영역 -->
+    <footer class="bg-slate-900 text-slate-400 py-6 px-6 text-center text-sm border-t border-slate-800">
+        <p class="mb-1">제주도 여행 계획 시뮬레이터 &copy; 2026. Made for Students with 💚</p>
+        <p class="text-xs text-slate-600">이 웹 어플리케이션은 Leaflet Map 및 OpenStreetMap 데이터를 기초로 하고 있으며, 실제 길찾기는 Google Maps API 연동 방식으로 작동합니다.</p>
+    </footer>
+
+    <!-- 가이드/도움말 모달 팝업 -->
+    <div id="tutorial-modal" class="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4 z-[9999] hidden">
+        <div class="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl relative">
+            <button onclick="closeTutorial()" class="absolute top-4 right-4 text-slate-400 hover:text-slate-600">
+                <i data-lucide="x" class="w-6 h-6"></i>
+            </button>
+            <div class="flex items-center gap-2 mb-4">
+                <span class="p-1.5 bg-teal-100 text-teal-600 rounded-lg">
+                    <i data-lucide="help-circle" class="w-6 h-6"></i>
+                </span>
+                <h3 class="text-xl font-bold text-slate-800">시뮬레이터 사용법 가이드</h3>
+            </div>
+            <div class="space-y-4 text-sm text-slate-600 leading-relaxed">
+                <div class="flex gap-3">
+                    <span class="bg-teal-500 text-white w-6 h-6 rounded-full flex items-center justify-center font-bold text-xs shrink-0 mt-0.5">1</span>
+                    <p><strong class="text-slate-800">장소 추가:</strong> 왼쪽 패널의 장소 목록에서 가고 싶은 곳의 <span class="text-teal-500 font-semibold">"코스에 추가"</span> 버튼을 누르세요. 지도상에 마커와 선이 즉시 생성됩니다.</p>
+                </div>
+                <div class="flex gap-3">
+                    <span class="bg-teal-500 text-white w-6 h-6 rounded-full flex items-center justify-center font-bold text-xs shrink-0 mt-0.5">2</span>
+                    <p><strong class="text-slate-800">최적 경로 정렬:</strong> 가고 싶은 곳들을 자유롭게 담은 후, 우측 아래의 <span class="text-teal-600 font-semibold">"최적 경로 정렬하기"</span> 버튼을 누르면 제주공항에서 시작해 거리가 가장 효율적인 이동 순서로 자동 재정렬됩니다.</p>
+                </div>
+                <div class="flex gap-3">
+                    <span class="bg-teal-500 text-white w-6 h-6 rounded-full flex items-center justify-center font-bold text-xs shrink-0 mt-0.5">3</span>
+                    <p><strong class="text-slate-800">AI 웹 검색 활용:</strong> 기본 목록에 없는 장소는 <span class="text-teal-600 font-semibold">"AI 실시간 웹 검색"</span> 탭에서 자유롭게 검색해보세요! 실제 구글 좌표 데이터를 조회해 새로운 경로 마커를 무한정 추가할 수 있습니다.</p>
+                </div>
+                <div class="flex gap-3">
+                    <span class="bg-teal-500 text-white w-6 h-6 rounded-full flex items-center justify-center font-bold text-xs shrink-0 mt-0.5">4</span>
+                    <p><strong class="text-slate-800">구글 지도로 연동:</strong> 코스가 결정되면 <span class="text-emerald-600 font-semibold">"구글 지도 경로 열기"</span> 버튼을 누르세요! 내 코스 그대로 구글 맵 네비게이션 경로가 바로 연결됩니다.</p>
+                </div>
+            </div>
+            <div class="mt-6">
+                <button onclick="closeTutorial()" class="w-full bg-teal-500 hover:bg-teal-600 text-white font-bold py-2.5 rounded-lg transition">
+                    확인했습니다. 계획 시작하기!
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Leaflet.js script (반드시 HTML 아래쪽에 로드) -->
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+    
+    <!-- 데이터 및 컨트롤러 스크립트 -->
+    <script>
+        // 1. 제주도 대표 관광지 데이터베이스 (지역 구분: north, south, east, west | 카테고리: sight, food, cafe)
+        const spotsDatabase = [
+            {
+                id: "airport",
+                name: "제주국제공항",
+                lat: 33.5113,
+                lng: 126.4930,
+                category: "sight",
+                region: "north",
+                desc: "여행의 시작과 끝이 이루어지는 제주의 관문",
+                img: "✈️"
+            },
+            {
+                id: "hyeopjae",
+                name: "협재 해수욕장",
+                lat: 33.3940,
+                lng: 126.2397,
+                category: "sight",
+                region: "west",
+                desc: "비양도가 한눈에 보이는 에메랄드빛 아름다운 바다",
+                img: "🏖️"
+            },
+            {
+                id: "seongsan",
+                name: "성산 일출봉",
+                lat: 33.4585,
+                lng: 126.9425,
+                category: "sight",
+                region: "east",
+                desc: "웅장한 왕관 모양의 분화구와 멋진 일출 명소",
+                img: "⛰️"
+            },
+            {
+                id: "hallasan",
+                name: "한라산 국립공원",
+                lat: 33.3617,
+                lng: 126.5292,
+                category: "sight",
+                region: "south",
+                desc: "대한민국 최고봉, 철마다 다른 옷을 입는 명산",
+                img: "🏔️"
+            },
+            {
+                id: "osulloc",
+                name: "오설록 티 뮤지엄",
+                lat: 33.3058,
+                lng: 126.2895,
+                category: "sight",
+                region: "west",
+                desc: "끝없는 유기농 녹차밭과 향긋한 차 문화 체험관",
+                img: "🍵"
+            },
+            {
+                id: "manjanggul",
+                name: "만장굴",
+                lat: 33.5284,
+                lng: 126.7716,
+                category: "sight",
+                region: "east",
+                desc: "세계적인 규모를 자랑하는 신비로운 용암동굴",
+                img: "🕳️"
+            },
+            {
+                id: "jeongbang",
+                name: "정방폭포",
+                lat: 33.2448,
+                lng: 126.5718,
+                category: "sight",
+                region: "south",
+                desc: "동양 유일, 바다로 직접 떨어지는 절벽 폭포",
+                img: "🌊"
+            },
+            {
+                id: "olle_market",
+                name: "서귀포 매일올레시장",
+                lat: 33.2498,
+                lng: 126.5638,
+                category: "food",
+                region: "south",
+                desc: "마늘만두, 모닥치기 등 간식이 듬뿍 찬 야시장 먹거리",
+                img: "🍎"
+            },
+            {
+                id: "jamae",
+                name: "자매국수 (제주시 본점)",
+                lat: 33.5175,
+                lng: 126.5360,
+                category: "food",
+                region: "north",
+                desc: "진한 고기 육수와 쫄깃한 돔베고기가 어우러진 국수 명가",
+                img: "🍜"
+            },
+            {
+                id: "donadon",
+                name: "돈사돈 (본점)",
+                lat: 33.4795,
+                lng: 126.4800,
+                category: "food",
+                region: "north",
+                desc: "두툼하고 육즙 가득한 진짜 흑돼지 연탄구이 전문점",
+                img: "🥩"
+            },
+            {
+                id: "aewol_cafe",
+                name: "애월 카페거리",
+                lat: 33.4624,
+                lng: 126.3101,
+                category: "cafe",
+                region: "west",
+                desc: "한담해변 산책로를 따라 오션뷰 카페들이 모여있는 핫플",
+                img: "☕"
+            },
+            {
+                id: "bomnal",
+                name: "봄날 카페 (애월)",
+                lat: 33.4626,
+                lng: 126.3093,
+                category: "cafe",
+                region: "west",
+                desc: "드라마 촬영지로 유명한 아기자기하고 빈티지한 감성 카페",
+                img: "🏡"
+            }
+        ];
+
+        // 2. 어플리케이션 상태(State) 관리 변수
+        let selectedCategory = 'all';
+        let selectedRegion = 'all';
+        let itinerary = []; // 유저가 구성한 일정 장소들 리스트
+        let map; // Leaflet 지도 오브젝트
+        let markerGroup; // 지도 위의 마커 레이어 그룹
+        let polyline; // 경로선 레이어
+        let currentTab = 'curated'; // curated 또는 'ai-search'
+
+        // 3. 페이지 초기화 함수
+        window.onload = function() {
+            // Lucide 아이콘 초기화
+            lucide.createIcons();
+            
+            // 지도 초기화 (제주 한가운데 좌표 기준 설정)
+            map = L.map('map', {
+                center: [33.3790, 126.5492],
+                zoom: 10,
+                zoomControl: true
+            });
+
+            // 지도 스타일(타일) 입히기 - OpenStreetMap 기반
+            L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                attribution: '&copy; OpenStreetMap contributors'
+            }).addTo(map);
+
+            markerGroup = L.layerGroup().addTo(map);
+
+            // 초기 렌더링
+            renderPlacesList();
+            updateSpotsCount();
+            renderItinerary();
+            
+            // 자동으로 여행 가이드 모달 띄우기
+            openTutorial();
+        };
+
+        // 탭 제어 기능
+        function switchTab(tabId) {
+            currentTab = tabId;
+            const tabCurated = document.getElementById('tab-curated');
+            const tabAiSearch = document.getElementById('tab-ai-search');
+            const panelCurated = document.getElementById('panel-curated');
+            const panelAiSearch = document.getElementById('panel-ai-search');
+
+            if (tabId === 'curated') {
+                tabCurated.className = "flex-1 pb-3 text-sm font-bold text-teal-600 border-b-2 border-teal-500 transition focus:outline-none";
+                tabAiSearch.className = "flex-1 pb-3 text-sm font-bold text-slate-400 border-b-2 border-transparent hover:text-slate-600 transition focus:outline-none flex items-center justify-center gap-1";
+                panelCurated.classList.remove('hidden');
+                panelAiSearch.classList.add('hidden');
+                renderPlacesList();
+            } else {
+                tabAiSearch.className = "flex-1 pb-3 text-sm font-bold text-teal-600 border-b-2 border-teal-500 transition focus:outline-none flex items-center justify-center gap-1";
+                tabCurated.className = "flex-1 pb-3 text-sm font-bold text-slate-400 border-b-2 border-transparent hover:text-slate-600 transition focus:outline-none";
+                panelCurated.classList.add('hidden');
+                panelAiSearch.classList.remove('hidden');
+            }
+        }
+
+        // 4. 장소 목록 필터링 및 렌더링
+        function renderPlacesList() {
+            const container = document.getElementById('places-container');
+            container.innerHTML = '';
+
+            const filtered = spotsDatabase.filter(spot => {
+                const catMatch = (selectedCategory === 'all' || spot.category === selectedCategory);
+                const regMatch = (selectedRegion === 'all' || spot.region === selectedRegion);
+                return catMatch && regMatch;
+            });
+
+            if (filtered.length === 0) {
+                container.innerHTML = `
+                    <div class="py-12 text-center text-slate-400">
+                        <i data-lucide="alert-circle" class="w-10 h-10 mx-auto mb-2 opacity-50"></i>
+                        <p class="text-sm">조건에 맞는 장소가 없습니다.</p>
+                    </div>
+                `;
+                lucide.createIcons();
+                return;
+            }
+
+            filtered.forEach(spot => {
+                // 이미 담겨있는 장소인지 체크
+                const isAdded = itinerary.some(item => item.id === spot.id);
+                
+                const card = document.createElement('div');
+                card.className = `p-4 rounded-xl border transition duration-200 flex flex-col justify-between gap-3 ${
+                    isAdded ? 'bg-teal-50/50 border-teal-200 shadow-sm' : 'bg-white border-slate-100 hover:border-slate-300 hover:shadow-sm'
+                }`;
+
+                card.innerHTML = `
+                    <div class="flex gap-3">
+                        <span class="text-3xl shrink-0 select-none">${spot.img}</span>
+                        <div class="min-w-0 flex-grow">
+                            <div class="flex items-center gap-1.5 flex-wrap">
+                                <h4 class="font-bold text-slate-800 text-sm truncate">${spot.name}</h4>
+                                <span class="text-[10px] px-1.5 py-0.5 rounded-full font-medium ${getCategoryBadgeClass(spot.category)}">
+                                    ${getCategoryName(spot.category)}
+                                </span>
+                            </div>
+                            <p class="text-xs text-slate-500 mt-1 leading-snug">${spot.desc}</p>
+                        </div>
+                    </div>
+                    <div class="flex items-center justify-between mt-1 pt-2 border-t border-dashed border-slate-100">
+                        <span class="text-[10px] text-slate-400 flex items-center gap-0.5">
+                            <i data-lucide="map-pin" class="w-3 h-3"></i> ${getRegionName(spot.region)}
+                        </span>
+                        ${
+                            isAdded 
+                            ? `<button onclick="removeFromItinerary('${spot.id}')" class="text-xs bg-rose-50 text-rose-600 hover:bg-rose-100 px-3 py-1.5 rounded-lg font-bold transition flex items-center gap-1">
+                                <i data-lucide="minus" class="w-3 h-3"></i> 취소하기
+                               </button>`
+                            : `<button onclick="addToItinerary('${spot.id}')" class="text-xs bg-teal-500 hover:bg-teal-600 text-white px-3 py-1.5 rounded-lg font-bold transition flex items-center gap-1 shadow-sm">
+                                <i data-lucide="plus" class="w-3 h-3"></i> 코스에 추가
+                               </button>`
+                        }
+                    </div>
+                `;
+
+                container.appendChild(card);
+            });
+
+            // 카드 안에서 새로 생성된 아이콘 로드
+            lucide.createIcons();
+        }
+
+        // 헬퍼: 지역 한글 이름 변환
+        function getRegionName(region) {
+            switch(region) {
+                case 'north': return '제주시';
+                case 'south': return '서귀포시';
+                case 'east': return '동부 (성산)';
+                case 'west': return '서부 (애월)';
+                default: return '제주';
+            }
+        }
+
+        // 헬퍼: 카테고리 한글 이름 변환
+        function getCategoryName(category) {
+            switch(category) {
+                case 'sight': return '명소';
+                case 'food': return '맛집';
+                case 'cafe': return '카페';
+                default: return '기타';
+            }
+        }
+
+        // 헬퍼: 카테고리 배지 디자인
+        function getCategoryBadgeClass(category) {
+            switch(category) {
+                case 'sight': return 'bg-sky-50 text-sky-600';
+                case 'food': return 'bg-amber-50 text-amber-600';
+                case 'cafe': return 'bg-emerald-50 text-emerald-600';
+                default: return 'bg-slate-50 text-slate-600';
+            }
+        }
+
+        // 5. 필터 변경 기능
+        function filterCategory(cat) {
+            selectedCategory = cat;
+            document.querySelectorAll('.filter-btn').forEach(btn => {
+                btn.classList.remove('bg-teal-500', 'text-white', 'active');
+                btn.classList.add('bg-slate-100', 'text-slate-600');
+            });
+            const activeBtn = document.getElementById(`btn-cat-${cat}`);
+            activeBtn.classList.remove('bg-slate-100', 'text-slate-600');
+            activeBtn.classList.add('bg-teal-500', 'text-white', 'active');
+            renderPlacesList();
+        }
+
+        function filterRegion(reg) {
+            selectedRegion = reg;
+            document.querySelectorAll('.region-btn').forEach(btn => {
+                btn.classList.remove('bg-emerald-500', 'text-white', 'active');
+                btn.classList.add('bg-slate-100', 'text-slate-600');
+            });
+            const activeBtn = document.getElementById(`btn-reg-${reg}`);
+            activeBtn.classList.remove('bg-slate-100', 'text-slate-600');
+            activeBtn.classList.add('bg-emerald-500', 'text-white', 'active');
+            renderPlacesList();
+        }
+
+        function updateSpotsCount() {
+            document.getElementById('spots-count').innerText = `${spotsDatabase.length}개 보관 중`;
+        }
+
+        // 6. 여행 루트 설계기(Itinerary) 제어 로직
+        function addToItinerary(id) {
+            const spot = spotsDatabase.find(s => s.id === id);
+            if (spot && !itinerary.some(item => item.id === id)) {
+                itinerary.push(spot);
+                renderItinerary();
+                renderPlacesList();
+                updateMap();
+            }
+        }
+
+        function removeFromItinerary(id) {
+            itinerary = itinerary.filter(item => item.id !== id);
+            renderItinerary();
+            renderPlacesList();
+            updateMap();
+        }
+
+        function clearItinerary() {
+            itinerary = [];
+            renderItinerary();
+            renderPlacesList();
+            updateMap();
+        }
+
+        // 일정 리스트 타임라인 UI 업데이트
+        function renderItinerary() {
+            const listContainer = document.getElementById('itinerary-list');
+            const emptyMsg = document.getElementById('empty-itinerary-msg');
+
+            // 내용 초기화 (메시지 보관용 제외)
+            const cards = listContainer.querySelectorAll('.itinerary-item');
+            cards.forEach(card => card.remove());
+
+            if (itinerary.length === 0) {
+                emptyMsg.classList.remove('hidden');
+                return;
+            }
+
+            emptyMsg.classList.add('hidden');
+
+            itinerary.forEach((spot, index) => {
+                const item = document.createElement('div');
+                item.className = "itinerary-item flex items-center justify-between bg-white border border-slate-200 p-3 rounded-lg mb-2 shadow-sm gap-2";
+                
+                item.innerHTML = `
+                    <div class="flex items-center gap-3 min-w-0">
+                        <span class="bg-teal-500 text-white w-5 h-5 rounded-full flex items-center justify-center text-xs font-bold shrink-0">
+                            ${index + 1}
+                        </span>
+                        <span class="text-lg shrink-0">${spot.img}</span>
+                        <div class="min-w-0">
+                            <h5 class="font-bold text-slate-800 text-xs truncate">${spot.name}</h5>
+                            <p class="text-[10px] text-slate-400">${getRegionName(spot.region)}</p>
+                        </div>
+                    </div>
+                    <div class="flex items-center gap-1.5 shrink-0">
+                        <!-- 순서 조정용 화살표 버튼 -->
+                        <button onclick="moveInItinerary(${index}, -1)" class="p-1 hover:bg-slate-100 rounded text-slate-500" title="위로">
+                            <i data-lucide="chevron-up" class="w-4 h-4"></i>
+                        </button>
+                        <button onclick="moveInItinerary(${index}, 1)" class="p-1 hover:bg-slate-100 rounded text-slate-500" title="아래로">
+                            <i data-lucide="chevron-down" class="w-4 h-4"></i>
+                        </button>
+                        <button onclick="removeFromItinerary('${spot.id}')" class="p-1 hover:bg-rose-50 text-rose-500 rounded" title="제거">
+                            <i data-lucide="x-circle" class="w-4 h-4"></i>
+                        </button>
+                    </div>
+                `;
+                listContainer.appendChild(item);
+            });
+
+            lucide.createIcons();
+        }
+
+        // 리스트 내에서 수동으로 순서 조정하기
+        function moveInItinerary(index, direction) {
+            const targetIndex = index + direction;
+            if (targetIndex >= 0 && targetIndex < itinerary.length) {
+                const temp = itinerary[index];
+                itinerary[index] = itinerary[targetIndex];
+                itinerary[targetIndex] = temp;
+                renderItinerary();
+                updateMap();
+            }
+        }
+
+        // 7. 지도 위의 마커 및 다중 경로선 업데이트
+        function updateMap() {
+            // 기존 지도 위의 마커 및 라인 전부 제거
+            markerGroup.clearLayers();
+            if (polyline) {
+                map.removeLayer(polyline);
+            }
+
+            if (itinerary.length === 0) {
+                // 원래 초기 뷰로 리셋
+                map.setView([33.3790, 126.5492], 10);
+                return;
+            }
+
+            const pathCoords = [];
+
+            itinerary.forEach((spot, index) => {
+                pathCoords.push([spot.lat, spot.lng]);
+
+                // 지도 위에 마커 생성
+                const customIcon = L.divIcon({
+                    html: `
+                        <div class="relative flex items-center justify-center">
+                            <div class="bg-teal-500 text-white w-6 h-6 rounded-full border-2 border-white flex items-center justify-center font-bold text-xs shadow-md">
+                                ${index + 1}
+                            </div>
+                        </div>
+                    `,
+                    className: 'custom-div-icon',
+                    iconSize: [24, 24],
+                    iconAnchor: [12, 12]
+                });
+
+                const marker = L.marker([spot.lat, spot.lng], { icon: customIcon })
+                    .bindPopup(`<strong class="text-teal-600">${spot.name}</strong><br><span class="text-xs text-slate-500">${spot.desc}</span>`);
+                
+                markerGroup.addLayer(marker);
+            });
+
+            // 일정 장소들을 잇는 폴리라인 그리기
+            if (pathCoords.length > 1) {
+                polyline = L.polyline(pathCoords, {
+                    color: '#0d9488', // teal-600
+                    weight: 4,
+                    opacity: 0.8,
+                    dashArray: '8, 8' // 실선 대신 점선으로 부드럽게 표현
+                }).addTo(map);
+
+                // 경로가 모두 잡히도록 지도 줌 피팅
+                map.fitBounds(polyline.getBounds(), { padding: [40, 40] });
+            } else {
+                // 한 개만 있을 때는 그 마커 중심으로 줌인
+                map.setView(pathCoords[0], 12);
+            }
+        }
+
+        // 8. 탐욕 알고리즘(Greedy TSP) 기반의 최적 동선 정렬 추천
+        function optimizeRoute() {
+            if (itinerary.length < 3) {
+                alertModal("최적화 안내", "동선을 정렬하기 위해서는 일정을 최소 3개 이상 담아주세요!");
+                return;
+            }
+
+            const optimized = [];
+            const remaining = [...itinerary];
+
+            // 1단계: 출발지 지정 (제주국제공항이 포함되어 있다면 무조건 그것을 기준으로 우선 출발)
+            let airportIndex = remaining.findIndex(spot => spot.id === 'airport');
+            let current;
+
+            if (airportIndex !== -1) {
+                current = remaining.splice(airportIndex, 1)[0];
+            } else {
+                // 공항이 없다면 첫 번째 위치를 임의의 출발지로 설정
+                current = remaining.shift();
+            }
+
+            optimized.push(current);
+
+            // 2단계: 최단 거리 탐욕 매칭 (가장 가까운 곳을 다음 장소로 선택)
+            while (remaining.length > 0) {
+                let nearestIndex = 0;
+                let minDistance = getDistance(current, remaining[0]);
+
+                for (let i = 1; i < remaining.length; i++) {
+                    const dist = getDistance(current, remaining[i]);
+                    if (dist < minDistance) {
+                        minDistance = dist;
+                        nearestIndex = i;
+                    }
+                }
+
+                current = remaining.splice(nearestIndex, 1)[0];
+                optimized.push(current);
+            }
+
+            itinerary = optimized;
+            renderItinerary();
+            updateMap();
+            
+            alertModal("최적 동선 설정 완료", "제주공항(또는 주요 기점) 기준으로 가장 막힘없는 일방향 최단 루트가 추천되었습니다!");
+        }
+
+        // 두 좌표간의 직선거리 계산
+        function getDistance(place1, place2) {
+            const R = 6371; // 지구 반경 (km)
+            const dLat = deg2rad(place2.lat - place1.lat);
+            const dLng = deg2rad(place2.lng - place1.lng);
+            const a = 
+                Math.sin(dLat/2) * Math.sin(dLat/2) +
+                Math.cos(deg2rad(place1.lat)) * Math.cos(deg2rad(place2.lat)) * Math.sin(dLng/2) * Math.sin(dLng/2);
+            const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
+            return R * c;
+        }
+
+        function deg2rad(deg) {
+            return deg * (Math.PI/180);
+        }
+
+        // 9. 구글 지도(Google Maps) Directions API URL 연동
+        function exportToGoogleMaps() {
+            if (itinerary.length < 2) {
+                alertModal("구글 맵 연동 오류", "최소 2곳 이상의 장소가 내 코스에 있어야 구글 지도로 내보낼 수 있습니다.");
+                return;
+            }
+
+            const urlCoords = itinerary.map(spot => `${spot.lat},${spot.lng}`).join('/');
+            const googleMapsUrl = `https://www.google.com/maps/dir/${urlCoords}`;
+
+            window.open(googleMapsUrl, '_blank');
+        }
+
+        // 10. AI 실시간 웹 검색 및 데이터 연동 (Gemini API 활용)
+        async function performAISearch() {
+            const queryInput = document.getElementById('ai-search-input');
+            const query = queryInput.value.trim();
+
+            if (!query) {
+                alertModal("검색어 필요", "검색할 장소나 질문을 입력해 주세요! (예: '애월 흑돼지 맛집')");
+                return;
+            }
+
+            // UI 변경 (로딩 화면 활성화)
+            const statusEl = document.getElementById('ai-status');
+            const resultsContainer = document.getElementById('ai-results-container');
+            const statusTextEl = document.getElementById('ai-status-text');
+
+            statusEl.classList.remove('hidden');
+            resultsContainer.innerHTML = ''; // 기존 결과 제거
+            statusTextEl.innerText = `'${query}' 에 관한 구글 실시간 정보를 확인하고 있습니다...`;
+
+            try {
+                const searchResults = await searchPlacesFromWeb(query);
+                statusEl.classList.add('hidden');
+
+                if (!searchResults || !searchResults.places || searchResults.places.length === 0) {
+                    resultsContainer.innerHTML = `
+                        <div class="h-full flex flex-col items-center justify-center text-slate-400 text-center py-12">
+                            <i data-lucide="alert-triangle" class="w-10 h-10 mb-2 text-amber-500"></i>
+                            <p class="text-sm font-medium">검색 결과를 찾지 못했습니다.</p>
+                            <p class="text-xs text-slate-400 mt-1">좀 더 명확하거나 단순한 키워드로 검색해보세요.</p>
+                        </div>
+                    `;
+                    lucide.createIcons();
+                    return;
+                }
+
+                // 결과 목록 렌더링
+                searchResults.places.forEach(spot => {
+                    // 유니크 아이디 생성
+                    const uniqueId = `ai_${Date.now()}_${spot.id}`;
+                    spot.id = uniqueId;
+
+                    const isAdded = itinerary.some(item => item.name === spot.name);
+                    const card = document.createElement('div');
+                    card.className = `p-4 rounded-xl border border-slate-100 hover:border-slate-200 bg-white shadow-xs hover:shadow-sm transition flex flex-col justify-between gap-3`;
+
+                    card.innerHTML = `
+                        <div class="flex gap-3">
+                            <span class="text-3xl shrink-0 select-none">${spot.img || '📍'}</span>
+                            <div class="min-w-0 flex-grow">
+                                <div class="flex items-center gap-1.5 flex-wrap">
+                                    <h4 class="font-bold text-slate-800 text-sm truncate">${spot.name}</h4>
+                                    <span class="text-[10px] px-1.5 py-0.5 rounded-full font-medium ${getCategoryBadgeClass(spot.category)}">
+                                        ${getCategoryName(spot.category)}
+                                    </span>
+                                </div>
+                                <p class="text-xs text-slate-500 mt-1 leading-snug">${spot.desc}</p>
+                            </div>
+                        </div>
+                        <div class="flex items-center justify-between mt-1 pt-2 border-t border-dashed border-slate-100">
+                            <span class="text-[10px] text-slate-400 flex items-center gap-0.5">
+                                <i data-lucide="map-pin" class="w-3 h-3"></i> ${getRegionName(spot.region)}
+                            </span>
+                            <button onclick="registerAISpot(${JSON.stringify(spot).replace(/"/g, '&quot;')})" 
+                                    class="text-xs bg-gradient-to-r from-amber-500 to-teal-500 hover:from-amber-600 hover:to-teal-600 text-white px-3 py-1.5 rounded-lg font-bold transition flex items-center gap-1 shadow-xs">
+                                <i data-lucide="plus" class="w-3 h-3"></i> 지도에 정식 등록
+                            </button>
+                        </div>
+                    `;
+                    resultsContainer.appendChild(card);
+                });
+
+                lucide.createIcons();
+
+            } catch (error) {
+                console.error(error);
+                statusEl.classList.add('hidden');
+                resultsContainer.innerHTML = `
+                    <div class="h-full flex flex-col items-center justify-center text-slate-400 text-center py-12">
+                        <i data-lucide="x-circle" class="w-10 h-10 mb-2 text-rose-500"></i>
+                        <p class="text-sm font-medium text-rose-600">검색 도중 에러가 발생했습니다.</p>
+                        <p class="text-xs text-slate-400 mt-1">네트워크 환경을 확인하고 잠시 후 다시 시도해 주세요.</p>
+                    </div>
+                `;
+                lucide.createIcons();
+            }
+        }
+
+        // AI 검색에서 나온 장소를 전체 데이터베이스에 정식 등록하고 코스에 추가하기
+        function registerAISpot(spot) {
+            // 이미 존재하는지 이름으로 확인
+            const exists = spotsDatabase.some(s => s.name === spot.name);
+            if (!exists) {
+                spotsDatabase.push(spot);
+            }
+            
+            // 코스에 바로 등록
+            addToItinerary(spot.id);
+            updateSpotsCount();
+            
+            alertModal("장소 등록 성공", `'${spot.name}' 장소가 지도 및 데이터베이스에 등록되었습니다! 우측 코스에서도 즉시 확인 가능합니다.`);
+        }
+
+        // Gemini 2.5 Flash API 호출 및 구글 실시간 검색 연동 (Exponential Backoff 적용)
+        async function searchPlacesFromWeb(userQuery) {
+            const apiKey = ""; // API 키는 런타임 환경에서 주입됩니다.
+            const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent?key=${apiKey}`;
+
+            const systemPrompt = `너는 제주도 현지 여행 가이드이자 지리 좌표 데이터 전문가야.
+사용자가 검색한 키워드나 장소 요구사항에 맞춰 제주도 내의 실제 존재하는 매력적인 관광 명소, 숨은 맛집, 감성 카페를 3개 찾아내서 정확한 JSON 형식으로 포맷팅해라.
+
+[가장 중요한 필수 조건]:
+1. 구글 실시간 검색 기능(google_search tool)을 필수적으로 구동하여 대상지의 실제 주소 및 지리 좌표를 확보해라.
+2. 위도(lat)는 반드시 제주도 범위인 33.11 에서 33.56 사이의 실제 실수값 좌표여야 하며, 경도(lng)는 126.12 에서 126.97 사이의 실제 실수값 좌표여야 한다. 좌표값이 엉뚱하면 지도 밖으로 마커가 탈출하므로 주의해라.
+3. region은 다음 네 가지 규격으로만 매칭해야 한다:
+   - 제주시내 및 제주공항 부근 북부: 'north'
+   - 서귀포 및 중문 남부: 'south'
+   - 성산, 구좌, 조천, 우도 등 동부: 'east'
+   - 애월, 협재, 한림, 한경 등 서부: 'west'
+4. category는 'sight'(명소), 'food'(맛집), 'cafe'(카페) 중 하나여야 한다.
+5. img 속성에는 그 장소의 분위기와 카테고리에 가장 알맞은 직관적인 '이모지 1개'를 할당해야 한다 (예: 🏕️, ☕, 🍜, 🍔).`;
+
+            const payload = {
+                contents: [{
+                    parts: [{
+                        text: `사용자 검색 키워드: "${userQuery}". 이 키워드에 부합하는 가치 있고 매력적인 제주도 내의 맛집, 명소, 카페를 검색해서 3개만 반환해줘.`
+                    }]
+                }],
+                systemInstruction: {
+                    parts: [{ text: systemPrompt }]
+                },
+                tools: [{ "google_search": {} }],
+                generationConfig: {
+                    responseMimeType: "application/json",
+                    responseSchema: {
+                        type: "OBJECT",
+                        properties: {
+                            places: {
+                                type: "ARRAY",
+                                items: {
+                                    type: "OBJECT",
+                                    properties: {
+                                        id: { type: "STRING", description: "소문자 알파벳과 언더스코어로 구성된 고유 식별자 단어" },
+                                        name: { type: "STRING", description: "장소의 정확한 실명" },
+                                        lat: { type: "NUMBER", description: "제주도 범위의 정밀한 실제 소수점 위도 좌표" },
+                                        lng: { type: "NUMBER", description: "제주도 범위의 정밀한 실제 소수점 경도 좌표" },
+                                        category: { type: "STRING", description: "sight, food, cafe 중 하나" },
+                                        region: { type: "STRING", description: "north, south, east, west 중 하나" },
+                                        desc: { type: "STRING", description: "장소의 매력을 설명하는 한글 요약 (공백 포함 35자 내외)" },
+                                        img: { type: "STRING", description: "장소 특징을 대변하는 단일 이모지" }
+                                    },
+                                    required: ["id", "name", "lat", "lng", "category", "region", "desc", "img"]
+                                }
+                            }
+                        },
+                        required: ["places"]
+                    }
+                }
+            };
+
+            // 지수 백오프 로직 구현 (최대 5회 재시도)
+            let retries = 5;
+            let delay = 1000; // 초기 대기시간 1초
+
+            for (let attempt = 1; attempt <= retries; attempt++) {
+                try {
+                    const response = await fetch(url, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(payload)
+                    });
+
+                    if (!response.ok) {
+                        throw new Error(`Gemini API Error. Status: ${response.status}`);
+                    }
+
+                    const resultJson = await response.json();
+                    const textResponse = resultJson.candidates?.[0]?.content?.parts?.[0]?.text;
+                    
+                    if (textResponse) {
+                        return JSON.parse(textResponse);
+                    } else {
+                        throw new Error("Empty content in Gemini response candidate.");
+                    }
+                } catch (error) {
+                    console.warn(`Attempt ${attempt} failed. Retrying in ${delay}ms...`, error);
+                    if (attempt === retries) {
+                        throw new Error("모든 AI 검색 재시도가 실패했습니다. 나중에 다시 시도해 주세요.");
+                    }
+                    await new Promise(resolve => setTimeout(resolve, delay));
+                    delay *= 2; // 대기 시간 2배 증가 (Exponential backoff)
+                }
+            }
+        }
+
+        // 11. 모달팝업 & 커스텀 알림 처리
+        function openTutorial() {
+            document.getElementById('tutorial-modal').classList.remove('hidden');
+        }
+
+        function closeTutorial() {
+            document.getElementById('tutorial-modal').classList.add('hidden');
+        }
+
+        function alertModal(title, message) {
+            const modalDiv = document.createElement('div');
+            modalDiv.className = "fixed inset-0 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 z-[10000]";
+            modalDiv.innerHTML = `
+                <div class="bg-white rounded-xl p-6 max-w-sm w-full shadow-2xl">
+                    <h4 class="text-base font-bold text-slate-800 mb-2 flex items-center gap-1.5">
+                        <i data-lucide="info" class="text-teal-500 w-5 h-5"></i> ${title}
+                    </h4>
+                    <p class="text-xs text-slate-500 leading-relaxed mb-5">${message}</p>
+                    <button onclick="this.parentElement.parentElement.remove()" class="w-full bg-teal-500 hover:bg-teal-600 text-white font-bold py-2 rounded-lg text-xs transition">
+                        확인
+                    </button>
+                </div>
+            `;
+            document.body.appendChild(modalDiv);
+            lucide.createIcons();
+        }
+    </script>
+</body>
+</html>
